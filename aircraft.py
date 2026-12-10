@@ -5,7 +5,7 @@ class Aircraft:
         self.callsign = callsign
         self.type = type
         self.capacity = capacity
-        self.location
+        self.location = location
 
 
 def PrintAircraft(aircraft):
@@ -26,10 +26,13 @@ def LoadAircrafts(filename):
     i = 0
     while i < len(lines):
         parts = lines[i].split()
-        if len(parts) == 4:
+        if len(parts) == 3 or len(parts) == 4:
             try:
                 capacity = int(parts[2])
-                aircrafts.append(Aircraft(parts[0], parts[1], capacity, parts[3]))
+                location = ""
+                if len(parts) == 4:
+                    location = parts[3]
+                aircrafts.append(Aircraft(parts[0], parts[1], capacity, location))
             except:
                 print("Line ignored:", lines[i])
         i = i + 1
@@ -62,6 +65,30 @@ def RemoveAircraft(aircrafts, callsign):
             i = i + 1
         return -1
 
+def ApplyInitialPositions(aircrafts, filename):
+    # Reads lines "CALLSIGN AIRPORT" and sets the location of each aircraft.
+    # Returns how many aircraft have been updated
+    try:
+        file = open(filename, "r")
+    except:
+        return 0
+    lines = file.readlines()
+    file.close()
+
+    updated = 0
+    i = 0
+    while i < len(lines):
+        parts = lines[i].split()
+        if len(parts) == 3:
+            j = 0
+            while j < len(aircrafts):
+                if aircrafts[j].callsign == parts[0]:
+                    aircrafts[j].location = parts[2]
+                    updated = updated + 1
+                j = j + 1
+        i = i + 1
+    return updated
+
 if __name__ == "__main__":
     aircraft = Aircraft("AAAA", "A220-100", 135, "LEBL")
     PrintAircraft(aircraft)
@@ -72,3 +99,5 @@ if __name__ == "__main__":
     print(RemoveAircraft(aircrafts, "CCCC"))  # 0
     print(RemoveAircraft(aircrafts, "ZZZZ"))  # -1
     SaveAircrafts(aircrafts, "aircrafts_saved.txt")
+    ApplyInitialPositions(aircrafts, "AircraftInitialPositions_A.txt")
+    PrintAircrafts(aircrafts)

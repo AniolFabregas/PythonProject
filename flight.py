@@ -9,6 +9,8 @@ class Flight:
         self.passengers = passengers
         self.assignedA = ""
         self.assignedB = ""
+        self.assignedC = ""  # callsign assigned by algorithm C
+        self.delayC = 0
 
 def PrintFlight(Flight):
     print(Flight.id)
@@ -91,13 +93,16 @@ def RemoveFlight(flights, id):
     return -1
 
 def ResetAssignments(flights, algorithm):
-    # Clears the assignments of the algorithm "A" or "B"
+    # Clears the assignments of the algorithm "A", "B" or "C"
     i = 0
     while i < len(flights):
         if algorithm == "A":
             flights[i].assignedA = ""
-        else:
+        if algorithm == "B":
             flights[i].assignedB = ""
+        if algorithm == "C":
+            flights[i].assignedC = ""
+            flights[i].delayC = 0
         i = i + 1
 
 
@@ -105,7 +110,9 @@ def GetAssigned(flight, algorithm):
     # Returns the callsign assigned to the flight by the algorithm ("" if not assigned)
     if algorithm == "A":
         return flight.assignedA
-    return flight.assignedB
+    if algorithm == "B":
+        return flight.assignedB
+    return flight.assignedC
 
 
 def AssignedFlights(flights, algorithm):
@@ -129,6 +136,33 @@ def UnassignedFlights(flights, algorithm):
         i = i + 1
     return result
 
+def MinutesToTime(minutes):
+    # Converts minutes from 00:00 to a text "HH:MM"
+    minutes = minutes % 1440
+    hours = minutes // 60
+    mins = minutes % 60
+    text = ""
+    if hours < 10:
+        text = text + "0"
+    text = text + str(hours) + ":"
+    if mins < 10:
+        text = text + "0"
+    text = text + str(mins)
+    return text
+
+
+def DepartureMinutes(flight, algorithm):
+    # Departure in minutes. With algorithm C the delay is added
+    minutes = TimeToMinutes(flight.DepartureTime)
+    if algorithm == "C":
+        minutes = minutes + flight.delayC
+    return minutes
+
+
+def ArrivalMinutes(flight, algorithm):
+    # Arrival in minutes (can be more than 1440 if it lands the next day)
+    return DepartureMinutes(flight, algorithm) + FlightDuration(flight)
+
 
 
 # test section
@@ -149,3 +183,5 @@ if __name__ == "__main__":
     print(len(AssignedFlights(flights, "A")), len(UnassignedFlights(flights, "A")))  # 1 and the rest
     ResetAssignments(flights, "A")
     print(len(AssignedFlights(flights, "A")))  # 0
+    print(MinutesToTime(75))  # 01:15
+    print(DepartureMinutes(flight, "C"), ArrivalMinutes(flight, "C"))
