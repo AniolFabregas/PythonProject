@@ -1,13 +1,15 @@
 class Airport:
-    def __init__(self, icao, latitude, longitude):
+    def __init__(self, icao, latitude, longitude, description="", tax=0):
         self.icao = icao
-        self.latitude = latitude        # decimal degrees (float)
-        self.longitude = longitude      # decimal degrees (float)
+        self.latitude = latitude
+        self.longitude = longitude
+        self.description = description
+        self.tax = tax
 
 
 def PrintAirport(airport):
     # Prints in console the data of the airport
-    print(airport.icao, airport.latitude, airport.longitude)
+    print(airport.icao, airport.latitude, airport.longitude, airport.description)
 
 
 def LoadAirports(filename):
@@ -24,24 +26,31 @@ def LoadAirports(filename):
     i = 0
     while i < len(lines):
         parts = lines[i].split()
-        if len(parts) == 3:
+        if len(parts) >= 2:
             try:
-                latitude = float(parts[1])
-                longitude = float(parts[2])
-                airports.append(Airport(parts[0], latitude, longitude))
+                coordinates = parts[1].split(",")  # "-22.61,63.98" -> ["-22.61", "63.98"]
+                longitude = float(coordinates[0])
+                latitude = float(coordinates[1])
+                description = ""
+                k = 2
+                while k < len(parts):
+                    description = description + parts[k] + " "
+                    k = k + 1
+                airports.append(Airport(parts[0], latitude, longitude, description.strip()))
             except:
-                print("Line ignored:", lines[i])
+                print("Line ignored:", lines[i])  # also happens with the header line
         i = i + 1
     return airports
 
 
 def SaveAirports(airports, filename):
-    # Saves the airports in the file
+    # Saves the airports in the same format as the original file
     file = open(filename, "w")
+    file.write("AIRP CoordinateLongitude,Latitude Description\n")
     i = 0
     while i < len(airports):
         a = airports[i]
-        file.write(a.icao + " " + str(a.latitude) + " " + str(a.longitude) + "\n")
+        file.write(a.icao + " " + str(a.longitude) + "," + str(a.latitude) + " " + a.description + "\n")
         i = i + 1
     file.close()
 

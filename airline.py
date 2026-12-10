@@ -191,12 +191,175 @@ def PlotRoutes(airline, airports, callsign, algorithm):
     return routes
 
 
+MAXDELAY = 120          # maximum delay (minutes) algorithm C can apply to a flight
+
+
+# ---------- ALGORITHM C: like B, but delaying the second flight ----------
+def AssignC(airline):
+    # Up to two flights per aircraft. If the second flight departs less than 2 hours
+    # after the first one arrives, its departure is delayed (up to MAXDELAY minutes).
+    ResetAssignments(airline.operations, "C")
+    fleet = airline.fleet
+
+    count = []
+    last = []
+    i = 0
+    while i < len(fleet):
+        count.append(0)
+        last.append(None)
+        i = i + 1
+
+    i = 0
+    while i < len(airline.operations):
+        flight = airline.operations[i]
+        found = False
+
+        # 1) second flight of an aircraft that already has one
+        j = 0
+        while j < len(fleet) and found == False:
+            if count[j] == 1 and fleet[j].capacity >= flight.passengers and last[j].ArrivalAirport == flight.DepartureAirport:
+                gap = TimeToMinutes(flight.DepartureTime) - ArrivalMinutes(last[j], "C")
+                delay = 0
+                if gap < 120:
+                    delay = 120 - gap
+                if delay <= MAXDELAY:
+                    flight.assignedC = fleet[j].callsign
+                    flight.delayC = delay
+                    count[j] = 2
+                    found = True
+            j = j + 1
+
+        # 2) first flight of an aircraft without flights
+        j = 0
+        while j < len(fleet) and found == False:
+            if count[j] == 0 and fleet[j].capacity >= flight.passengers and fleet[j].location == flight.DepartureAirport:
+                flight.assignedC = fleet[j].callsign
+                count[j] = 1
+                last[j] = flight
+                found = True
+            j = j + 1
+        i = i + 1
+
+
+# ---------- PROFIT ----------
+def LoadCosts(filename):
+    # Returns [ticket, salary, fuel, airportTax] or [] if the file has errors
+    try:
+        file = open(filename, "r")
+    except:
+        return []
+    lines = file.readlines()
+    file.close()
+
+    ticket = -1
+    salary = -1
+    fuel = -1
+    tax = 0                                 # optional, 0 if it is not in the file
+    i = 0
+    while i < len(lines):
+        parts = lines[i].split()
+        if len(parts) == 2:
+            try:
+                value = float(parts[1])
+                if parts[0] == "TICKET":
+                    ticket = value
+                if parts[0] == "SALARY":
+                    salary = value
+                if parts[0] == "FUELPERMINUTE":
+                    fuel = value
+                if parts[0] == "AIRPORTTAX":
+                    tax = value
+            except:
+                print("Line ignored:", lines[i])
+        i = i + 1
+
+    if ticket < 0 or salary < 0 or fuel < 0:
+        return []
+    return [ticket, salary, fuel, tax]
+
+
+def AirportTax(airports, icao, defaultTax):
+    # Fee of the airport. If the airport has no own fee, the default fee is used
+    airport = GetAirport(airports, icao)
+    if airport != None and airport.tax > 0:
+        return airport.tax
+    return defaultTax
+
+
+def Profit(airline, airports, costs, algorithm):
+    # Returns [revenue, expenses, profit] of the flights assigned by the algorithm
+    ticket = costs[0]
+    salary = costs[1]
+    fuel = costs[2]
+    defaultTax = costs[3]
+    revenue = 0
+    expenses = 0
+
+    flights = AssignedFlights(airline.operations, algorithm)
+    i = 0
+    while i < len(flights):
+        f = flights[i]
+        revenue = revenue + f.passengers * ticket
+        expenses = expenses + salary
+        expenses = expenses + fuel * FlightDuration(f)
+        expenses = expenses + AirportTax(airports, f.DepartureAirport, defaultTax)
+        expenses = expenses + AirportTax(airports, f.ArrivalAirport, defaultTax)
+        i = i + 1
+    return [revenue, expenses, revenue - expenses]
+
+# ---------- PDF WITH THE PLAN OF AN AIRCRAFT ----------
+def PlanPdf(airline, callsign, algorithm, filename):
+    # Creates a pdf with the flights of the aircraft. Returns the number of flights
+    lines = []
+    lines.append("Day plan of aircraft " + callsign + " (algorithm " + algorithm + ")")
+    lines.append("")
+
+    j = 0
+    while j < len(airline.fleet):
+        a = airline.fleet[j]
+        if a.callsign == callsign:
+            lines.append("Type: " + a.type + "   Seats: " + str(a.capacity))
+            lines.append("Starts the day at: " + a.location)
+        j = j + 1
+    lines.append("")
+
+    count = 0
+    i = 0
+    while i < len(airline.operations):
+        f = airline.operations[i]
+        if GetAssigned(f, algorithm) == callsign:
+            dep = MinutesToTime(DepartureMinutes(f, algorithm))
+            arr = MinutesToTime(ArrivalMinutes(f, algorithm))
+            text = "Flight " + f.id + ":  " + f.DepartureAirport + " " + dep
+            text = text + "  ->  " + f.ArrivalAirport + " " + arr
+            text = text + "   passengers: " + str(f.passengers)
+            if algorithm == "C" and f.delayC > 0:
+                text = text + "   (delayed " + str(f.delayC) + " min)"
+            lines.append(text)
+            count = count + 1
+        i = i + 1
+
+    if count == 0:
+        return 0
+
+    plt.figure(figsize=(8.27, 11.69))       # A4 size
+    plt.axis("off")
+    y = 0.95
+    k = 0
+    while k < len(lines):
+        plt.text(0.03, y, lines[k], fontsize=10, va="top")
+        y = y - 0.03
+        k = k + 1
+    plt.savefig(filename)
+    plt.close()
+    return count
+
 
 if __name__ == "__main__":
     aircrafts = LoadAircrafts("Aircrafts.txt")
     flights = LoadFlights("operations.txt")
     airports = LoadAirports("Airports.txt")
-    airline = Airline("Vueling", aircrafts, flights)
+    airline = Airline("OY", aircrafts, flights)
     PrintAirline(airline)
 
     AssignA(airline)
@@ -210,3 +373,12 @@ if __name__ == "__main__":
     PlotFlights(airline)
     if len(aircrafts) > 0:
         print("Routes drawn:", PlotRoutes(airline, airports, aircrafts[0].callsign, "B"))
+    ApplyInitialPositions(aircrafts, "AircraftInitialPositions_A.txt")
+    AssignC(airline)
+    print("C assigned:", len(AssignedFlights(flights, "C")), "unassigned:", len(UnassignedFlights(flights, "C")))
+    costs = LoadCosts("costs.txt")
+    if len(costs) == 3:
+        print("Profit A:", Profit(airline, airports, costs, "A"))
+        print("Profit B:", Profit(airline, airports, costs, "B"))
+        print("Profit C:", Profit(airline, airports, costs, "C"))
+    print("PDF flights:", PlanPdf(airline, aircrafts[0].callsign, "C", "plan_test.pdf"))
